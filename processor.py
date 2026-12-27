@@ -1,10 +1,34 @@
 import os
 import urllib.parse
-from typing import Optional
+from typing import Literal, Optional
+
+from google import genai
+from pydantic import BaseModel, Field
 
 from config import KEYWORDS, PILLARS, REGION_HINTS, REGIONS
 
 TRACKING_PARAMS = {"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "source"}
+LLM_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+
+class EnrichmentSchema(BaseModel):
+    pillar: Literal["AI & Tech", "Business & Market", "SWE Hiring"] = Field(
+        description="Primary category of the news item."
+    )
+    region: Literal["Egypt", "MENA", "Global"] = Field(
+        description="Primary geographic scope of the news item."
+    )
+    summary: str = Field(
+        description="Concise 2-sentence factual summary of what happened."
+    )
+    why_it_matters: str = Field(
+        description="1 short sentence explaining why this matters for a fresh/junior Software Engineer."
+    )
+    score: int = Field(
+        ge=1,
+        le=10,
+        description="Relevance score from 1 (noise) to 10 (must-read for a junior SWE tracking the market).",
+    )
 
 
 def canonicalize_url(url: str) -> str:
@@ -111,14 +135,47 @@ def enrich_item(
     default_region: str = "Global",
 ) -> dict:
     """
-    Produces structured enrichment JSON.
-    Uses heuristic mode by default so the entire pipeline works offline/free.
-    Plug in your preferred LLM API call here when `LLM_API_KEY` is set.
+    Calls Gemini with structured JSON output when GEMINI_API_KEY is set.
+    Falls back cleanly to _heuristic_enrich() if offline or on API error.
     """
-    api_key: Optional[str] = os.getenv("LLM_API_KEY")
+    api_key: Optional[str] = os.getenv("GEMINI_API_KEY")
     if not api_key:
         return _heuristic_enrich(title, excerpt, origin, default_pillar, default_region)
 
-    # Example hook point for Gemini / OpenAI / Anthropic structured JSON call:
-    # Return dict with keys: pillar, region, summary, why_it_matters, score, model
-    return _heuristic_enrich(title, excerpt, origin, default_pillar, default_region)
+    prompt = f"""Classify and summarize this tech/market news item for a fresh graduate Software Engineer in Egypt who checks updates every 1-3 weeks.
+
+Title: {title}
+Excerpt: {excerpt or "No excerpt provided."}
+Default pillar hint: {default_pillar}
+Default region hint: {default_region}
+
+Scoring guide:
+- 9-10: Major SWE hiring/criteria shifts, junior/graduate roles in Egypt/MENA, or major AI model launches (Claude, Gemini, OpenAI).
+- 7-8: Important backend/tooling releases, tech layoffs, funding, or market shifts.
+- 4-6: Moderately interesting general tech news.
+- 1-3: Minor or irrelevant noise.
+"""
+
+    try:
+        client = genai.Client(api_key=api_key)
+        interaction = client.interactions.create(
+            model=LLM_MODEL,
+            input=prompt,
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": EnrichmentSchema.model_json_schema(),
+            },
+        )
+        parsed = EnrichmentSchema.model_validate_json(interaction.output_text)
+        return {
+            "pillar": parsed.pillar,
+            "region": parsed.region,
+            "summary": parsed.summary.strip(),
+            "why_it_matters": parsed.why_it_matters.strip(),
+            "score": parsed.score,
+            "model": LLM_MODEL,
+        }
+    except Exception as exc:
+        print(f"[warn] LLM enrichment failed ({exc}); using heuristic fallback.")
+        return _heuristic_enrich(title, excerpt, origin, default_pillar, default_region)

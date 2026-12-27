@@ -6,7 +6,7 @@ OUT_HTML = BASE_DIR / "briefing.html"
 
 DEFAULT_LOOKBACK_DAYS = 14
 HN_MIN_POINTS = 150
-HN_ENDPOINT = "https://hn.algolia.com/api/v1/search"  #
+HN_ENDPOINT = "https://hn.algolia.com/api/v1/search"  
 
 PILLARS = (
     "AI & Tech",
@@ -22,8 +22,8 @@ REGIONS = (
 
 # Fixed curated RSS feeds (no dynamic source discovery)
 RSS_FEEDS = [
-    ("TLDR Tech", "https://tldr.tech/api/rss/tech", "AI & Tech", "Global"),  #
-    ("TLDR Newsletter", "https://www.tldrnewsletter.com/rss", "Business & Market", "Global"),  #
+    ("TLDR Tech", "https://tldr.tech/api/rss/tech", "AI & Tech", "Global"),  
+    ("TLDR Newsletter", "https://www.tldrnewsletter.com/rss", "Business & Market", "Global"),  
     ("Pragmatic Engineer", "https://newsletter.pragmaticengineer.com/feed", "SWE Hiring", "Global"),
     ("ByteByteGo", "https://blog.bytebytego.com/feed", "AI & Tech", "Global"),
     ("Python Weekly", "https://www.pythonweekly.com/rss.xml", "AI & Tech", "Global"),
